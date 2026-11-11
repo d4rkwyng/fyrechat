@@ -196,31 +196,39 @@ End Sub
 ' MCP_GAMEINFO (0x06)
 Private Sub rcvGameInfo()
 Dim status As Long, gameUptime As Long, maxPlayers As Long, numChars As Long
-Dim classes() As Long, levels() As Long, charNames As String
-Dim i As Long
+Dim classes(15) As Long, levels(15) As Long, charNames As String, charName As String
+Dim i As Long, uptimeMs As Long
     With mcpPB
         .Skip 2                 ' (WORD) Request ID
         status = .GetDWORD      ' (DWORD) Status
         gameUptime = .GetDWORD  ' (DWORD) Game Uptime (seconds)
-        .Skip 2                 ' (WORD) Unknown
+        .Skip 2                 ' (BYTE) Level restriction level, (BYTE) Level restriction difference
         maxPlayers = .GetByte   ' (BYTE) Maximum players allowed
         numChars = .GetByte     ' (BYTE) Number of characters in the game
-        For i = 0 To 16
+        For i = 0 To 15
             classes(i) = .GetByte   ' (BYTE[16]) Classes of ingame characters (Last 8 empty)
         Next i
-        For i = 0 To 16
+        For i = 0 To 15
             levels(i) = .GetByte    ' (BYTE[16]) Levels of ingame characters  (Last 8 empty)
         Next i
-        .Skip 1                  ' (BYTE) Unused (0)
-        charNames = .GetString   ' (STRINGS) Character names
-
+        .GetString               ' (STRING) Game description
+        For i = 1 To numChars    ' (STRING[]) Character names (trailing empty slots possible)
+            charName = .GetString
+            If Len(charName) > 0 Then
+                If Len(charNames) > 0 Then charNames = charNames & ", "
+                charNames = charNames & charName
+            End If
+        Next i
     End With
     Select Case status
-        Case &H300004
-            AddChat Color.BotInfo, svrMCP, Color.Bot, spID, Color.BotInfo, "Uptime: ", Color.Message, FormatCount(gameUptime, DaysHoursMinutes), _
+        Case &H0: AddChat Color.BotInfo, svrMCP, Color.Bot, spID, Color.Error, "No info received."
+        Case &HFFFFFFFE: AddChat Color.BotInfo, svrMCP, Color.Bot, spID, Color.Error, "Invalid game info request."
+        Case Else
+            ' FormatCount takes milliseconds; cap to avoid Long overflow (~24.8 days)
+            If gameUptime > 2147483 Or gameUptime < 0 Then uptimeMs = 2147483647 Else uptimeMs = gameUptime * 1000&
+            AddChat Color.BotInfo, svrMCP, Color.Bot, spID, Color.BotInfo, "Uptime: ", Color.Message, FormatCount(uptimeMs, DaysHoursMinutes), _
                 Color.BotInfo, " - ", Color.Message, numChars, Color.BotInfo, "/", Color.Message, maxPlayers, Color.BotInfo, " - Players: ", _
                 Color.Message, charNames
-        Case &H0: AddChat Color.BotInfo, svrMCP, Color.Bot, spID, Color.Error, "No info received."
     End Select
 End Sub
 
